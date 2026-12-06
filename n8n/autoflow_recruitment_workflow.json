@@ -1,0 +1,151 @@
+{
+  "name": "AutoFlow AI - Agentic Recruitment Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "has:attachment (resume OR cv OR application)"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "gmail-trigger-1",
+      "name": "Gmail Trigger (New Applications)",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.1,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst json = item.json || {};\nconst binary = item.binary || {};\nconst firstKey = Object.keys(binary)[0];\n\nlet attachmentFilename = null;\nlet attachmentBase64 = null;\nif (firstKey && binary[firstKey]) {\n  attachmentFilename = binary[firstKey].fileName || 'resume.pdf';\n  attachmentBase64 = binary[firstKey].data;\n}\n\nreturn [{\n  json: {\n    sender_email: json.from?.value?.[0]?.address || json.from?.text || '',\n    sender_name: json.from?.value?.[0]?.name || '',\n    subject: json.subject || 'Job Application',\n    body: json.text || '',\n    message_id: json.id || '',\n    attachment_filename: attachmentFilename,\n    attachment_base64: attachmentBase64\n  }\n}];"
+      },
+      "id": "code-extract-2",
+      "name": "Extract Email & Resume Base64",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/v1/ingest/email",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "={{$env.N8N_WEBHOOK_SECRET || 'change-me-in-production'}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "http-fastapi-3",
+      "name": "AutoFlow FastAPI Pipeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.category}}",
+              "value2": "Strong Match"
+            }
+          ]
+        }
+      },
+      "id": "if-strong-4",
+      "name": "Is Strong Match?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [980, 300]
+    },
+    {
+      "parameters": {
+        "path": "autoflow-human-approval",
+        "httpMethod": "POST",
+        "responseMode": "onReceived"
+      },
+      "id": "webhook-approval-5",
+      "name": "Recruiter Approval Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [1240, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://127.0.0.1:8000/api/v1/drafts/{{$json.draft_id}}/send"
+      },
+      "id": "http-send-6",
+      "name": "Dispatch Approved Email via FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1480, 220]
+    }
+  ],
+  "connections": {
+    "Gmail Trigger (New Applications)": {
+      "main": [
+        [
+          {
+            "node": "Extract Email & Resume Base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Email & Resume Base64": {
+      "main": [
+        [
+          {
+            "node": "AutoFlow FastAPI Pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AutoFlow FastAPI Pipeline": {
+      "main": [
+        [
+          {
+            "node": "Is Strong Match?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recruiter Approval Webhook": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Approved Email via FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

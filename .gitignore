@@ -1,0 +1,35 @@
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Environment variables & secrets
+.env
+*.env.local
+
+# Python cache & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Local databases & uploaded/downloaded resumes (PII protection)
+data/
+resumes/
+uploads/
+*.db
+*.sqlite3
+
+# Google OAuth credentials & tokens (NEVER commit!)
+credentials.json
+token.json
+client_secret*.json
+
+# Logs
+logs/
+*.log
+
+# IDE
+.vscode/
+.idea/
